@@ -93,6 +93,53 @@ namespace SineusModding.Api
             }
         }
 
+        /// <summary>
+        /// True during the ~2-minute "Siege Wave" Patch 1.1 introduced right
+        /// after the final boss dies (enemies attack the Beacon/buildings/
+        /// towers) - DayNightController.IsEndlessNight does NOT go true until
+        /// this siege ends, so mods that only gated on IsEndlessNight went
+        /// dark for this whole window post-1.1. Facade over
+        /// DayNightController.IsFinalBossSiege.
+        /// </summary>
+        public static bool IsFinalBossSiege
+        {
+            get
+            {
+                try
+                {
+                    return DayNightController.I != null && DayNightController.I.IsFinalBossSiege;
+                }
+                catch
+                {
+                    return false;
+                }
+            }
+        }
+
+        /// <summary>
+        /// True from the moment the final boss dies onward - covers both the
+        /// new Patch 1.1 Siege Wave and the endless post-siege "final wave"
+        /// that follows it. Prefer this over IsEndlessNight alone for any
+        /// mod logic that should span the whole post-boss experience.
+        /// </summary>
+        public static bool IsPostBossPhase => IsFinalBossSiege || IsEndlessNight;
+
+        /// <summary>True once the endless post-siege final wave has started (mirrors DayNightController.IsEndlessNight).</summary>
+        public static bool IsEndlessNight
+        {
+            get
+            {
+                try
+                {
+                    return DayNightController.I != null && DayNightController.I.IsEndlessNight;
+                }
+                catch
+                {
+                    return false;
+                }
+            }
+        }
+
         private static UILevelQuestPanel _cachedBannerPanel;
         private static RectTransform _cachedBannerRect;
 

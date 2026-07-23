@@ -26,6 +26,16 @@ namespace SineusModding.Api
     /// DayNightController.I.IsEndlessNight (the same flag
     /// SurvivalSpawnService checks to switch to its finalWavePool) and boss
     /// spawns are excluded via Unit.isBoss.
+    ///
+    /// NOTE (Patch 1.1): IsEndlessNight only goes true AFTER the new ~2
+    /// minute Siege Wave ends (see DayNightController._isFinalBossSiegeNet /
+    /// MatchObjective.IsFinalBossSiege) - siege-phase enemy waves are not
+    /// tracked here at all, by design (they're regular attackers on the
+    /// Beacon/buildings, not the endless horde). Consumers that want a
+    /// "post-boss phase" signal spanning both the siege and the endless
+    /// wave should combine this with MatchObjective.IsFinalBossSiege rather
+    /// than assuming TrackedAliveCount/kill feed alone covers the whole
+    /// post-boss experience.
     /// </summary>
     public static class BountyMobs
     {
