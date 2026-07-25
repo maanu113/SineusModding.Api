@@ -86,11 +86,7 @@ namespace SineusModding.Api
                 return;
             }
 
-            _uiFont = Font.CreateDynamicFontFromOSFont(new[] { "Segoe UI", "Segoe UI Semibold", "Arial" }, 13);
-            if (_uiFont != null)
-            {
-                _uiFont.hideFlags = HideFlags.HideAndDontSave;
-            }
+            _uiFont = UiFont.CreateSafe(new[] { "Segoe UI", "Segoe UI Semibold", "Arial" }, 13);
 
             Color panelBg = new Color32(10, 26, 34, 235);
             Color panelBorder = new Color32(198, 158, 74, 255);

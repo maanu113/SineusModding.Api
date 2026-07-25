@@ -1,4 +1,6 @@
 using System;
+using System.Reflection;
+using Unity.Netcode;
 using UnityEngine;
 
 namespace SineusModding.Api
@@ -124,6 +126,40 @@ namespace SineusModding.Api
         /// </summary>
         public static bool IsPostBossPhase => IsFinalBossSiege || IsEndlessNight;
 
+        private static readonly FieldInfo _fFinalBossSiegeEndTime =
+            typeof(DayNightController).GetField("_finalBossSiegeEndTimeNet", BindingFlags.NonPublic | BindingFlags.Instance);
+
+        /// <summary>
+        /// Seconds remaining in the ~2-minute Siege Wave (see IsFinalBossSiege),
+        /// counting down to when the endless final wave itself starts. 0 when
+        /// the siege isn't active. DayNightController tracks the siege's end
+        /// time (_finalBossSiegeEndTimeNet, a server NetworkVariable&lt;float&gt;
+        /// compared against SessionTimerService.I.ElapsedTime) but doesn't
+        /// expose the remaining time publicly, so this reads that field via
+        /// reflection.
+        /// </summary>
+        public static float FinalBossSiegeSecondsRemaining
+        {
+            get
+            {
+                try
+                {
+                    DayNightController controller = DayNightController.I;
+                    if (controller == null || !controller.IsFinalBossSiege)
+                    {
+                        return 0f;
+                    }
+                    var endTimeVar = (NetworkVariable<float>)_fFinalBossSiegeEndTime.GetValue(controller);
+                    float elapsed = SineusArena.SessionTimerService.I.ElapsedTime;
+                    return Mathf.Max(0f, endTimeVar.Value - elapsed);
+                }
+                catch
+                {
+                    return 0f;
+                }
+            }
+        }
+
         /// <summary>True once the endless post-siege final wave has started (mirrors DayNightController.IsEndlessNight).</summary>
         public static bool IsEndlessNight
         {
@@ -136,6 +172,29 @@ namespace SineusModding.Api
                 catch
                 {
                     return false;
+                }
+            }
+        }
+
+        /// <summary>
+        /// 0-based index of the current stage within the match (mirrors
+        /// GameStageManager.CurrentStage - a single match can move through
+        /// several stages, e.g. "2/3" in the game's own HUD, all while
+        /// IsInMatch stays true throughout). -1 if not currently resolvable
+        /// (no match running). Poll this rather than relying on IsInMatch
+        /// alone for any per-stage state that should reset on stage change.
+        /// </summary>
+        public static int CurrentStage
+        {
+            get
+            {
+                try
+                {
+                    return GameStageManager.I != null ? GameStageManager.I.CurrentStage : -1;
+                }
+                catch
+                {
+                    return -1;
                 }
             }
         }

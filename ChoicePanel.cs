@@ -162,20 +162,69 @@ namespace SineusModding.Api
 
         private static void AccumulateButtonRect(FieldInfo buttonField, ref Rect union, ref bool any)
         {
+            if (!TryGetButtonRect(buttonField, out Rect rect))
+            {
+                return;
+            }
+
+            union = any ? Rect.MinMaxRect(
+                Mathf.Min(union.xMin, rect.xMin), Mathf.Min(union.yMin, rect.yMin),
+                Mathf.Max(union.xMax, rect.xMax), Mathf.Max(union.yMax, rect.yMax)) : rect;
+            any = true;
+        }
+
+        private static bool TryGetButtonRect(FieldInfo buttonField, out Rect screenRect)
+        {
+            screenRect = default;
+
             // Buttons are UnityEngine.UI.Button, but reading them as Component
             // avoids taking an assembly reference on the UI module.
             if (buttonField == null || !(buttonField.GetValue(_cachedPanel) is Component button) ||
                 button == null || !button.gameObject.activeInHierarchy ||
                 !(button.transform is RectTransform rectTransform))
             {
-                return;
+                return false;
             }
 
-            Rect rect = GuiRectOf(rectTransform);
-            union = any ? Rect.MinMaxRect(
-                Mathf.Min(union.xMin, rect.xMin), Mathf.Min(union.yMin, rect.yMin),
-                Mathf.Max(union.xMax, rect.xMax), Mathf.Max(union.yMax, rect.yMax)) : rect;
-            any = true;
+            screenRect = GuiRectOf(rectTransform);
+            return true;
+        }
+
+        /// <summary>Screen-space rect of just the Reroll button, for anchoring a badge/counter directly onto it.</summary>
+        public static bool TryGetRerollButtonScreenRect(out Rect screenRect)
+        {
+            EnsureReflectionSafe();
+            return TryGetButtonRect(_fRerollButton, out screenRect);
+        }
+
+        /// <summary>Screen-space rect of just the Skip button, for anchoring a badge/counter directly onto it.</summary>
+        public static bool TryGetSkipButtonScreenRect(out Rect screenRect)
+        {
+            EnsureReflectionSafe();
+            return TryGetButtonRect(_fSkipButton, out screenRect);
+        }
+
+        /// <summary>Screen-space rect of just the Ban button, for anchoring a badge/counter directly onto it.</summary>
+        public static bool TryGetBanButtonScreenRect(out Rect screenRect)
+        {
+            EnsureReflectionSafe();
+            return TryGetButtonRect(_fBanButton, out screenRect);
+        }
+
+        private static void EnsureReflectionSafe()
+        {
+            try
+            {
+                EnsureReflection();
+                if (_cachedPanel == null)
+                {
+                    _cachedPanel = Object.FindAnyObjectByType<UIRandBuffSelectionPanel>(FindObjectsInactive.Include);
+                }
+            }
+            catch
+            {
+                // Panel not available yet - callers treat a false return as "not shown".
+            }
         }
 
         private static Rect GuiRectOf(RectTransform rectTransform)
