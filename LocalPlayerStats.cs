@@ -100,6 +100,14 @@ namespace SineusModding.Api
             Changed?.Invoke();
         }
 
+        /// <summary>The local player's hero unit name (e.g. as used by WeaponDefinitionBase.SourceName when a weapon attributes its damage to its owner instead of itself), or false if unavailable.</summary>
+        public static bool TryGetLocalUnitName(out string name)
+        {
+            Unit unit = SafeGetLocalUnit();
+            name = unit == null ? null : unit.UnitName;
+            return unit != null;
+        }
+
         private static Unit SafeGetLocalUnit()
         {
             try

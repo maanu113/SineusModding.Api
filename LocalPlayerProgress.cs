@@ -50,6 +50,8 @@ namespace SineusModding.Api
                 return;
             }
 
+            DamageSourceCapture.EnsureInstalled();
+
             PlayerStatisticsManager.KillsChanged += (_, __, ___) => Changed?.Invoke();
             PlayerStatisticsManager.DamageBySourceChanged += (_, __, ___, ____) => Changed?.Invoke();
             PlayerStatisticsManager.WeaponLevelChanged += (_, __, ___, ____) => Changed?.Invoke();
@@ -77,16 +79,36 @@ namespace SineusModding.Api
         public static List<DamageSourceEntry> GetDamageBySource()
         {
             var result = new List<DamageSourceEntry>();
+            var seen = new HashSet<string>(System.StringComparer.Ordinal);
+            IReadOnlyDictionary<string, float> captured = DamageSourceCapture.GetLocalDamageBySource();
+
             PlayerStatisticsManager manager = SafeGetManager();
-            if (manager == null)
+            if (manager != null)
             {
-                return result;
+                foreach (PlayerStatisticsManager.DamageSourceStatEntry entry in manager.GetLocalPlayerDamageBySourceStats())
+                {
+                    string sourceName = entry.SourceName.ToString();
+                    float capturedAmount = captured.TryGetValue(sourceName, out float amount) ? amount : 0f;
+                    // Max, not sum: the common case is both agree: this only
+                    // matters when the official value is missing/stale because
+                    // some other mod's Harmony prefix blocked it (see
+                    // DamageSourceCapture) - never double-counts a source that
+                    // was tracked normally.
+                    result.Add(new DamageSourceEntry(sourceName, System.Math.Max(entry.Damage, capturedAmount)));
+                    seen.Add(sourceName);
+                }
             }
 
-            foreach (PlayerStatisticsManager.DamageSourceStatEntry entry in manager.GetLocalPlayerDamageBySourceStats())
+            // Sources some other mod's Harmony prefix kept out of the game's own
+            // synced list entirely still show up here via our own capture.
+            foreach (KeyValuePair<string, float> kvp in captured)
             {
-                result.Add(new DamageSourceEntry(entry.SourceName.ToString(), entry.Damage));
+                if (!seen.Contains(kvp.Key))
+                {
+                    result.Add(new DamageSourceEntry(kvp.Key, kvp.Value));
+                }
             }
+
             return result;
         }
 

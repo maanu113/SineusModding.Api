@@ -1,0 +1,81 @@
+name: Publish to Thunderstore
+
+# Expects the GitHub Release this runs against to have a *.zip asset attached
+# containing BepInEx/plugins/SineusModding.Api.dll (build locally with
+# `dotnet build -c Release` and attach the output zip when drafting the
+# release - there's no build step here since compiling requires the game's
+# own managed assemblies, which aren't available on a CI runner).
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag to publish to Thunderstore (e.g. v1.1.0)"
+        required: true
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Resolve release tag
+        id: tag
+        run: echo "tag=${{ inputs.tag || github.ref_name }}" >> "$GITHUB_OUTPUT"
+
+      - name: Derive version from release tag
+        id: ver
+        run: echo "version=${TAG#v}" >> "$GITHUB_OUTPUT"
+        env:
+          TAG: ${{ steps.tag.outputs.tag }}
+
+      - name: Download release asset
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release download "${{ steps.tag.outputs.tag }}" \
+            --repo "${GITHUB_REPOSITORY}" \
+            --pattern "*.zip" \
+            --output release.zip
+
+      - name: Extract plugin DLL from release zip
+        run: |
+          mkdir -p extracted package/plugins
+          unzip -o release.zip -d extracted
+          cp extracted/BepInEx/plugins/SineusModding.Api.dll package/plugins/
+
+      - name: Write manifest.json
+        run: |
+          cat > package/manifest.json << EOF
+          {
+            "name": "SineusModdingApi",
+            "version_number": "${{ steps.ver.outputs.version }}",
+            "website_url": "https://github.com/maanu113/SineusModding.Api",
+            "description": "Shared BepInEx library for Sineus Arena Survivors mods. Not a standalone mod - required by Live Stats Overlay and Endless Bounty.",
+            "dependencies": [
+              "BepInEx-BepInExPack-5.4.2305"
+            ]
+          }
+          EOF
+          cat package/manifest.json
+
+      - name: Copy README and icon
+        run: |
+          cp README.thunderstore.md package/README.md
+          cp icon.png package/icon.png
+
+      - name: Zip Thunderstore package
+        run: cd package && zip -r ../thunderstore-package.zip .
+
+      - name: Install tcli
+        run: dotnet tool install -g tcli
+
+      - name: Publish to Thunderstore
+        env:
+          TCLI_AUTH_TOKEN: ${{ secrets.THUNDERSTORE_TOKEN }}
+        run: |
+          ~/.dotnet/tools/tcli publish \
+            --file thunderstore-package.zip \
+            --token "$TCLI_AUTH_TOKEN"

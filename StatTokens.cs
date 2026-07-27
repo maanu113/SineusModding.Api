@@ -142,6 +142,8 @@ namespace SineusModding.Api
                 return MatchObjective.TryGetCurrentStep(out QuestStep step) ? DescribeQuestStep(step) : "N/A";
             });
 
+            Register("weaponStats", BuildWeaponStatsBlock);
+
             Register("dps", () => Colorize(DamageColor, NumberFormat.Abbreviate(CombatMeter.GetDps())));
             Register("kpm", () => Colorize(ScoreColor, $"{CombatMeter.GetKillsPerMinute():0.#}"));
             Register("comboDamage", () => Colorize(DamageColor, NumberFormat.Abbreviate(CombatMeter.GetCurrentComboDamage())));
@@ -196,6 +198,31 @@ namespace SineusModding.Api
                 case QuestStep.Completed: return "Completed";
                 default: return step.ToString();
             }
+        }
+
+        private static string BuildWeaponStatsBlock()
+        {
+            List<WeaponCombatEntry> entries = WeaponCombatMeter.GetEntries();
+            if (entries.Count == 0)
+            {
+                return "None";
+            }
+
+            var sb = new StringBuilder();
+            for (int i = 0; i < entries.Count; i++)
+            {
+                if (i > 0)
+                {
+                    sb.Append('\n');
+                }
+                WeaponCombatEntry entry = entries[i];
+                sb.Append(entry.Preset.DisplayName)
+                  .Append("  ")
+                  .Append(Colorize(DamageColor, $"DPS: {NumberFormat.Abbreviate(entry.Dps)}"))
+                  .Append("  ")
+                  .Append(Colorize(ScoreColor, $"Kills: {entry.Kills}"));
+            }
+            return sb.ToString();
         }
 
         private static string JoinPresetLevels(List<PresetLevelEntry> entries)

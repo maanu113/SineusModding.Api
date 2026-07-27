@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using UnityEngine;
+using UnityEngine.Localization;
 
 namespace SineusModding.Api
 {
@@ -22,13 +23,26 @@ namespace SineusModding.Api
 
     /// <summary>
     /// Resolves weapon/passive/item system IDs (the raw strings/keys exposed by
-    /// PlayerStatisticsManager) to their real display name and icon, by reading
+    /// PlayerStatisticsManager - normalized WeaponType/PassiveType/etc enum names,
+    /// e.g. "Toxic_Bomb") to their real display name and icon, by reading
     /// TeamUnitBuffPresetService's preset catalog once and caching the result.
     /// Call <see cref="Refresh"/> after a match/service (re)spawns if presets
     /// might have changed; normally you only need <see cref="Resolve"/>.
+    ///
+    /// TeamUnitBuffPresetService only lists presets usable as reward/upgrade
+    /// choices, though - a hero's default starting weapon (never offered as a
+    /// pick) has no entry there at all, so the cache alone can't name every
+    /// currently-equipped weapon. The game names things in the UI via a
+    /// completely separate, more fundamental path: a "Sineus_lore" localization
+    /// table entry keyed by the same raw enum name (see
+    /// TeamUnitBuffPreset.GetLocalizedBuffName / TeamUnitWeaponUnlockPreset.
+    /// GetLocalizedName in the game's own code) - so Resolve falls back to
+    /// querying that table directly by system id when the preset cache misses.
     /// </summary>
     public static class PresetCatalog
     {
+        private const string LocalizationTable = "Sineus_lore";
+
         private static Dictionary<string, PresetInfo> _cache;
 
         public static PresetInfo Resolve(string systemId)
@@ -45,7 +59,24 @@ namespace SineusModding.Api
                 return info;
             }
 
-            return PresetInfo.Unknown(systemId);
+            string localizedName = TryLocalize(systemId);
+            return localizedName != null
+                ? new PresetInfo(systemId, localizedName, null)
+                : PresetInfo.Unknown(systemId);
+        }
+
+        /// <summary>Looks up systemId directly in the "Sineus_lore" table the game itself uses for weapon/passive/item names, bypassing the preset catalog entirely. Null if there's no such entry or localization isn't ready.</summary>
+        private static string TryLocalize(string systemId)
+        {
+            try
+            {
+                string localized = new LocalizedString(LocalizationTable, systemId).GetLocalizedString();
+                return string.IsNullOrEmpty(localized) || localized == systemId ? null : localized;
+            }
+            catch
+            {
+                return null;
+            }
         }
 
         /// <summary>Forces a rebuild of the ID -> preset cache on the next Resolve call.</summary>
@@ -62,7 +93,12 @@ namespace SineusModding.Api
 
         private static void EnsureBuilt()
         {
-            if (_cache == null)
+            // An empty cache almost always means TeamUnitBuffPresetService wasn't
+            // ready yet the first time this ran (e.g. called once from the main
+            // menu before a match/service exists) - retry every call until it
+            // actually has entries, rather than permanently freezing on an empty
+            // cache and falling back to raw system ids forever.
+            if (_cache == null || _cache.Count == 0)
             {
                 _cache = BuildCache() ?? new Dictionary<string, PresetInfo>();
             }
