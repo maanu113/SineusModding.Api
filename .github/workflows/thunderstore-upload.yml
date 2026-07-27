@@ -69,6 +69,26 @@ jobs:
       - name: Zip Thunderstore package
         run: cd package && zip -r ../thunderstore-package.zip .
 
+      - name: Generate thunderstore.toml
+        run: |
+          cat > thunderstore.toml << EOF
+          [config]
+          schemaVersion = "0.0.1"
+
+          [package]
+          namespace = "maanu113"
+          name = "SineusModdingApi"
+          versionNumber = "${{ steps.ver.outputs.version }}"
+          description = "Shared BepInEx library for Sineus Arena Survivors mods. Not a standalone mod - required by Live Stats Overlay and Endless Bounty."
+          websiteUrl = "https://github.com/maanu113/SineusModding.Api"
+          containsNsfwContent = false
+
+          [publish]
+          repository = "https://thunderstore.io"
+          communities = ["sineus-arena-survivors"]
+          categories = ["libraries"]
+          EOF
+
       - name: Install tcli
         run: dotnet tool install -g tcli
 
@@ -77,5 +97,6 @@ jobs:
           TCLI_AUTH_TOKEN: ${{ secrets.THUNDERSTORE_TOKEN }}
         run: |
           ~/.dotnet/tools/tcli publish \
+            --config-path thunderstore.toml \
             --file thunderstore-package.zip \
             --token "$TCLI_AUTH_TOKEN"
