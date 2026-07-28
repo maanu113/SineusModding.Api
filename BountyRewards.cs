@@ -246,6 +246,82 @@ namespace SineusModding.Api
         }
 
         /// <summary>
+        /// World position of the middle of the given team's base, or false if
+        /// that team has no buildings right now (base manager unavailable, or
+        /// nothing built yet).
+        ///
+        /// This is the centroid (average position) of every one of the
+        /// team's buildings, not a single named "main building" - there's no
+        /// such single building in this game's data: HouseType has a "Keep"
+        /// value, but it's never actually present on any real base (logged
+        /// and confirmed live - a team's buildings came back as
+        /// [Mage_Tower, Tower x6, Forge, Arsenal], no Keep at all, so it's
+        /// seemingly unused/vestigial content). Unit.isKeyBuilding looked
+        /// promising but serves a different purpose entirely (excluding
+        /// certain buildings from PlayerBaseManager's base-wipe detection),
+        /// and the Unit it lives on isn't reliably positioned in world space
+        /// (observed spawning reward pickups at (0,0,0) and other
+        /// inconsistent positions when keyed off that). Averaging every
+        /// building's own transform sidesteps needing to identify any one
+        /// building as "the" main one, and lands solidly inside the base
+        /// cluster regardless of its layout.
+        /// </summary>
+        public static bool TryGetBaseCenterPosition(PlayerTeam team, out Vector3 position)
+        {
+            position = default;
+            try
+            {
+                PlayerBaseManager baseManager = PlayerBaseManager.I;
+                if (baseManager == null)
+                {
+                    return false;
+                }
+
+                Vector3 sum = Vector3.zero;
+                int count = 0;
+                foreach (PlayerBuilding building in baseManager.GetPlayerBuildings(team))
+                {
+                    if (building == null)
+                    {
+                        continue;
+                    }
+                    sum += building.transform.position;
+                    count++;
+                }
+
+                if (count == 0)
+                {
+                    return false;
+                }
+
+                position = sum / count;
+                return true;
+            }
+            catch
+            {
+                return false;
+            }
+        }
+
+        /// <summary>
+        /// World position of the middle of the first active player team's
+        /// base found with any buildings (co-op safe - checks every active
+        /// team, not just the local one), or false if none has any.
+        /// </summary>
+        public static bool TryGetAnyBaseCenterPosition(out Vector3 position)
+        {
+            foreach (PlayerTeam team in GetActivePlayerTeams())
+            {
+                if (TryGetBaseCenterPosition(team, out position))
+                {
+                    return true;
+                }
+            }
+            position = default;
+            return false;
+        }
+
+        /// <summary>
         /// Distinct teams of every currently-spawned player unit (co-op safe:
         /// covers every player in the session, not just the local one).
         /// </summary>
